@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RefundDesk Agent — Synthetic Prototype</title>
+<style>
+  :root{--ink:#17202a;--muted:#5b6b7a;--line:#d9e1e8;--bg:#f4f6f8;--card:#fff;--accent:#0f766e;--accent2:#115e59;--amber:#b45309;--amberbg:#fff7ed;--red:#b91c1c;--greenbg:#ecfdf5;--blue:#1d4ed8}
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#102a2e;color:#fff;padding:20px 24px}
+  header h1{margin:0;font-size:26px;letter-spacing:-.02em} header p{margin:6px 0 0;color:#c7d8da;max-width:900px;line-height:1.5}
+  .banner{margin-top:14px;display:inline-block;background:#fef3c7;color:#92400e;padding:7px 10px;border-radius:8px;font-weight:700;font-size:13px}
+  main{max-width:1240px;margin:0 auto;padding:20px}
+  .grid{display:grid;grid-template-columns:320px 1fr;gap:16px} @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  h2{font-size:16px;margin:0 0 12px} h3{font-size:14px;margin:18px 0 8px}
+  .ticket{width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:12px;margin-bottom:10px;cursor:pointer}
+  .ticket[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px #ccfbf1}
+  .ticket b{display:block;margin-bottom:4px}.small{color:var(--muted);font-size:13px;line-height:1.5}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#e0f2fe;color:#075985;font-size:12px;font-weight:700;margin-right:6px}
+  .pill.warn{background:#ffedd5;color:#9a3412}.pill.ok{background:#dcfce7;color:#166534}
+  button.primary{background:var(--accent);color:#fff;border:0;padding:11px 16px;border-radius:10px;font-weight:700;cursor:pointer}
+  button.primary:hover{background:var(--accent2)} button:disabled{opacity:.45;cursor:not-allowed}
+  button.ghost{background:#fff;border:1px solid var(--line);padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+  button.danger{background:#fff;border:1px solid #fecaca;color:var(--red);padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .steps{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+  .step{display:flex;gap:12px;border:1px solid var(--line);border-radius:10px;padding:11px 12px;align-items:flex-start;background:#fff}
+  .step .n{width:28px;height:28px;border-radius:50%;background:#e2e8f0;display:grid;place-items:center;font-weight:800;flex:0 0 auto}
+  .step.active{border-color:var(--accent);background:#f0fdfa}.step.active .n{background:var(--accent);color:#fff}
+  .step.done .n{background:#16a34a;color:#fff}.step.frozen{border-color:#f59e0b;background:var(--amberbg)}.step.frozen .n{background:#f59e0b;color:#fff}
+  .step.failed{border-color:#fca5a5;background:#fef2f2}.step.failed .n{background:var(--red);color:#fff}
+  .agent{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--blue)}
+  #log{background:#0b1220;color:#dbeafe;border-radius:10px;padding:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.65;min-height:150px;white-space:pre-wrap;overflow:auto}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}@media(max-width:900px){.cols{grid-template-columns:1fr}}
+  ul{margin:8px 0;padding-left:20px;line-height:1.6}
+  .freeze{border:2px solid #f59e0b;background:var(--amberbg);border-radius:12px;padding:14px;margin-top:14px;display:none}
+  .freeze.show{display:block}
+  .report{border:2px solid #16a34a;background:var(--greenbg);border-radius:12px;padding:16px;margin-top:14px;display:none}
+  .report.show{display:block}.report.rejected{border-color:#fca5a5;background:#fef2f2}
+  label.toggle{display:flex;gap:8px;align-items:center;font-weight:600;font-size:14px}
+  footer{color:var(--muted);font-size:13px;padding:8px 20px 28px;max-width:1240px;margin:auto;line-height:1.6}
+  code{background:#eef2f7;padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>RefundDesk Agent</h1>
+  <p>Autonomous business operations prototype: a support agent that investigates a refund ticket, checks policy, drafts a resolution — and <strong>freezes for human approval</strong> before any money moves.</p>
+  <span class="banner">SYNTHETIC PROTOTYPE — mock tickets, orders &amp; payments only. No real API, no real refund, no external keys.</span>
+</header>
+
+<main>
+  <div class="grid">
+    <section class="card" aria-label="Ticket queue">
+      <h2>1 · Synthetic ticket queue</h2>
+      <div id="tickets"></div>
+      <label class="toggle"><input type="checkbox" id="drill"> Failure drill: payment API timeout on execute</label>
+      <p class="small">With the drill on, the first <code>issue_refund</code> call times out. The agent must resume from its checkpoint with the same idempotency key — not restart, not double-refund.</p>
+      <div class="row">
+        <button class="primary" id="run">▶ Run agent</button>
+        <button class="ghost" id="reset">Reset</button>
+      </div>
+      <p class="small" id="status" role="status">Pick a ticket, then run the agent.</p>
+    </section>
+
+    <section class="card" aria-label="Workflow">
+      <h2>2 · Seven-step workflow</h2>
+      <ol class="steps" id="steps"></ol>
+
+      <div class="freeze" id="freeze" role="alert">
+        <h2>⏸ Human approval — execution frozen</h2>
+        <p id="freezeText" class="small" style="color:var(--ink)"></p>
+        <div class="row">
+          <button class="primary" id="approve">Approve &amp; execute</button>
+          <button class="danger" id="reject">Reject — do not refund</button>
+        </div>
+        <p class="small">Nothing has been sent to the customer and no refund has been issued yet. Rejecting ends the run with an audit report.</p>
+      </div>
+
+      <div class="report" id="report" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <div class="cols">
+    <section class="card">
+      <h2>Sub-agents, memory &amp; context</h2>
+      <p class="small"><span class="agent">Triage</span> classifies &amp; routes · <span class="agent">Billing</span> reads order/payment · <span class="agent">Policy</span> checks the policy doc · <span class="agent">Executor</span> acts only after approval.</p>
+      <h3>Memory routing</h3>
+      <div id="memory" class="small">Run the agent — past-resolution memory for this customer will appear here and can change the route.</div>
+      <h3>Context summary (long thread → brief)</h3>
+      <div id="context" class="small">The raw thread is summarised before drafting, so the decision uses the brief plus evidence links — not an ever-growing transcript.</div>
+    </section>
+
+    <section class="card">
+      <h2>Tool calls (mock MCP / API layer)</h2>
+      <div id="log">Waiting to run…</div>
+      <p class="small">Tools in a real deployment: <code>get_order</code>, <code>get_payment</code>, <code>search_policy</code>, <code>issue_refund</code>, <code>send_reply</code>. Here every tool is a local mock with synthetic data.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  Honest scope: this page demonstrates workflow, approval freeze, memory routing, context summarisation, and timeout resume on synthetic data. It does not claim accuracy, speed, savings, or production readiness — those would need a real pilot with measured results.
+</footer>
+
+<script>
+"use strict";
+/* ---------- Synthetic data (no real customers, orders, or payments) ---------- */
+const TICKETS = [
+  {
+    id:"RD-101", title:"Charged twice for one order", customer:"Synthetic Customer A",
+    order:"ORD-8841", amount:1499, daysSinceOrder:3, reason:"duplicate_charge",
+    thread:["Customer: I was charged twice.","Agent bot: Please share order id.","Customer: ORD-8841, two debits of ₹1,499.","Customer: Bank statement shows both.","Support: Checking with billing.","Customer: Please refund one.","Support: Escalated.","Customer: Any update?","Support: Under review.","Customer: This is urgent.","Support: We will confirm today.","Customer: Thank you."],
+    memory:{hits:1, note:"1 past duplicate-charge resolution for this customer (synthetic). Route: billing-specialist queue, priority raised, duplicate-charge playbook pre-loaded."},
+    payment:{captures:2, each:1499, status:"captured_twice"}
+  },
+  {
+    id:"RD-102", title:"Item arrived damaged", customer:"Synthetic Customer B",
+    order:"ORD-8857", amount:2999, daysSinceOrder:9, reason:"damaged_item",
+    thread:["Customer: Parcel arrived crushed.","Customer: Photo attached (synthetic).","Support: Sorry about that.","Customer: Screen is cracked.","Support: Checking replacement stock.","Customer: Refund is fine too.","Support: Escalated to returns.","Customer: Pickup scheduled?","Support: Confirming.","Customer: Please update."],
+    memory:{hits:0, note:"No past resolutions for this customer (synthetic). Route: standard returns queue, default playbook."},
+    payment:{captures:1, each:2999, status:"captured_once"}
+  },
+  {
+    id:"RD-103", title:"Refund requested after 45 days", customer:"Synthetic Customer C",
+    order:"ORD-8602", amount:999, daysSinceOrder:45, reason:"changed_mind",
+    thread:["Customer: I want a refund.","Support: When was delivery?","Customer: About 45 days ago.","Customer: Item is unused.","Support: Checking policy window.","Customer: Please make an exception.","Support: Escalated.","Customer: Waiting."],
+    memory:{hits:2, note:"2 past out-of-window requests for this customer (synthetic). Route: policy-review queue — human decides on any exception; agent must not auto-approve."},
+    payment:{captures:1, each:999, status:"captured_once"}
+  }
+];
+
+/* Policy (synthetic policy doc the Policy sub-agent checks) */
+const POLICY = { refundWindowDays: 30, duplicateCharge: "always refund the duplicate capture", damagedItem: "refund or replace within window" };
+
+function evaluatePolicy(ticket){
+  if(ticket.reason === "duplicate_charge")
+    return {eligible:true, clause:"§2 Duplicate capture — refund the duplicate in full", refund:ticket.amount};
+  if(ticket.daysSinceOrder > POLICY.refundWindowDays)
+    return {eligible:false, clause:"§1 Refund window is 30 days — request is at day " + ticket.daysSinceOrder, refund:0};
+  if(ticket.reason === "damaged_item")
+    return {eligible:true, clause:"§3 Damaged on arrival — full refund within window", refund:ticket.amount};
+  return {eligible:false, clause:"No matching clause", refund:0};
+}
+function routeFromMemory(ticket){
+  if(ticket.memory.hits >= 2) return "policy-review queue";
+  if(ticket.reason === "duplicate_charge" && ticket.memory.hits >= 1) return "billing-specialist queue";
+  return "standard returns queue";
+}
+function summariseThread(ticket){
+  return [
+    "Issue: " + ticket.title + " (" + ticket.id + ", order " + ticket.order + ")",
+    "Amount in dispute: ₹" + ticket.amount.toLocaleString("en-IN") + " · " + ticket.daysSinceOrder + " days since order",
+    "Thread compressed: " + ticket.thread.length + " messages → this 4-point brief",
+    "Customer ask: " + (ticket.reason === "changed_mind" ? "exception to the refund window" : "refund of ₹" + ticket.amount.toLocaleString("en-IN"))
+  ];
+}
+
+/* ---------- UI state ---------- */
+const STEP_DEFS = [
+  ["Ingest ticket","Triage","Classify intent, urgency, and queue"],
+  ["Fetch order","Billing","get_order — verify what was bought"],
+  ["Fetch payment","Billing","get_payment — verify captures"],
+  ["Check policy","Policy","search_policy — match a clause, cite it"],
+  ["Draft resolution","Policy","Draft refund + customer reply (not sent)"],
+  ["Human approval","Human","FREEZE — no refund or message until approved"],
+  ["Execute + report","Executor","issue_refund (idempotent) → send_reply → final report"]
+];
+let current = TICKETS[0], running = false, decision = null, checkpoint = null;
+
+const $ = id => document.getElementById(id);
+function log(line){ const el=$("log"); if(el.textContent.startsWith("Waiting")) el.textContent=""; el.textContent += line + "\n"; el.scrollTop = el.scrollHeight; }
+function renderTickets(){
+  $("tickets").innerHTML = TICKETS.map(t =>
+    `<button class="ticket" data-id="${t.id}" aria-pressed="${t.id===current.id}">
+       <b>${t.id} · ${t.title}</b>
+       <span class="pill">${t.order}</span><span class="pill warn">₹${t.amount.toLocaleString("en-IN")}</span>
+       <span class="small">${t.customer} · day ${t.daysSinceOrder}</span>
+     </button>`).join("");
+  document.querySelectorAll(".ticket").forEach(b => b.onclick = () => {
+    if(running) return;
+    current = TICKETS.find(t => t.id === b.dataset.id); reset(); renderTickets();
+  });
+}
+function renderSteps(states){
+  $("steps").innerHTML = STEP_DEFS.map((s,i) =>
+    `<li class="step ${states[i]||""}"><span class="n">${states[i]==="done"?"✓":i+1}</span>
+     <span><span class="agent">${s[1]}</span><br><b>${s[0]}</b><br><span class="small">${s[2]}</span></span></li>`).join("");
+}
+function reset(){
+  running=false; decision=null; checkpoint=null;
+  renderSteps([]); $("freeze").classList.remove("show");
+  const r=$("report"); r.className="report"; r.innerHTML="";
+  $("log").textContent="Waiting to run…";
+  $("memory").textContent="Run the agent — past-resolution memory for this customer will appear here and can change the route.";
+  $("context").textContent="The raw thread is summarised before drafting, so the decision uses the brief plus evidence links — not an ever-growing transcript.";
+  $("status").textContent = current.id + " selected. Run the agent when ready.";
+  $("run").disabled=false;
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function run(){
+  if(running) return; running=true; $("run").disabled=true;
+  const states=[]; const policy=evaluatePolicy(current); const route=routeFromMemory(current);
+  const step = async (i, lines) => { states[i]="active"; renderSteps(states); for(const l of lines){ log(l); await wait(420);} states[i]="done"; renderSteps(states); };
+
+  await step(0, [`[triage] ingest ${current.id} "${current.title}"`,
+                 `[triage] memory lookup → ${current.memory.hits} past resolution(s) → route: ${route}`]);
+  $("memory").innerHTML = `<span class="pill ok">${route}</span><p>${current.memory.note}</p>`;
+
+  await step(1, [`[billing] tool get_order(${current.order}) → found, ₹${current.amount.toLocaleString("en-IN")}, day ${current.daysSinceOrder}`]);
+  await step(2, [`[billing] tool get_payment(${current.order}) → ${current.payment.captures} capture(s) × ₹${current.payment.each.toLocaleString("en-IN")} (${current.payment.status})`]);
+  await step(3, [`[policy] tool search_policy("${current.reason}") → ${policy.clause}`,
+                 `[policy] eligible=${policy.eligible} refund=₹${policy.refund.toLocaleString("en-IN")}`]);
+
+  const brief = summariseThread(current);
+  $("context").innerHTML = "<ul>" + brief.map(b=>`<li>${b}</li>`).join("") + "</ul>";
+  await step(4, [`[policy] context brief ready (${current.thread.length} msgs → 4 points)`,
+                 policy.eligible
+                   ? `[policy] draft: refund ₹${policy.refund.toLocaleString("en-IN")} + apology reply (NOT sent)`
+                   : `[policy] draft: decline with clause citation + exception request to human (NOT sent)`]);
+
+  /* Step 6 — freeze */
+  states[5]="frozen"; renderSteps(states);
+  checkpoint = {ticket:current.id, policy, route, idempotencyKey:"refund-" + current.id + "-" + current.order};
+  log("[human] ⏸ FREEZE at approval gate. Checkpoint saved: " + JSON.stringify(checkpoint));
+  $("freezeText").innerHTML = policy.eligible
+    ? `Proposed: <b>refund ₹${policy.refund.toLocaleString("en-IN")}</b> for ${current.order} under <b>${policy.clause}</b>, then send the drafted reply. Route: ${route}.`
+    : `Proposed: <b>no automatic refund</b> — ${policy.clause}. Approving sends the decline draft; rejecting sends it back for a human exception decision. Route: ${route}.`;
+  $("freeze").classList.add("show");
+  $("status").textContent = "Frozen at human approval. Approve or reject to continue.";
+  running=false;
+}
+
+async function execute(approved){
+  $("freeze").classList.remove("show");
+  const states=["done","done","done","done","done","done","active"]; renderSteps(states);
+  const {policy, route, idempotencyKey} = checkpoint;
+
+  if(!approved){
+    log("[human] ✗ rejected — executor never called. No refund, no message sent.");
+    states[6]="done"; renderSteps(states);
+    return showReport(false, policy, route, "Rejected by human at the approval gate. Ticket returned to " + route + " with the full evidence pack attached.");
+  }
+  log("[human] ✓ approved. Executor resumes from checkpoint (steps 1–5 not re-run).");
+
+  if(policy.eligible){
+    if($("drill").checked){
+      states[6]="failed"; renderSteps(states);
+      log(`[executor] tool issue_refund(key=${idempotencyKey}) → ⏱ TIMEOUT (drill)`);
+      log("[executor] fallback: do NOT retry blindly. Check status by idempotency key first…");
+      await wait(900);
+      log(`[executor] tool get_refund_status(key=${idempotencyKey}) → not processed. Safe to resume.`);
+      states[6]="active"; renderSteps(states);
+      log(`[executor] resume from checkpoint → issue_refund(key=${idempotencyKey}) → success (mock), single refund only`);
+    } else {
+      log(`[executor] tool issue_refund(key=${idempotencyKey}, ₹${policy.refund}) → success (mock)`);
+    }
+    await wait(500);
+    log("[executor] tool send_reply → drafted reply sent (mock)");
+  } else {
+    log("[executor] no refund to issue (policy). tool send_reply → decline draft sent (mock)");
+    await wait(500);
+  }
+  states[6]="done"; renderSteps(states);
+  showReport(true, policy, route, policy.eligible
+    ? "Refund issued (mock) and reply sent after human approval."
+    : "Decline sent with policy citation after human approval. Exception path remains open to a human reviewer.");
+}
+
+function showReport(approved, policy, route, outcome){
+  const r=$("report");
+  r.className = "report show" + (approved ? "" : " rejected");
+  r.innerHTML = `<h2>Final report — ${current.id} <span class="small">(under 2-minute read)</span></h2>
+    <ul>
+      <li><b>What happened:</b> ${current.title} on ${current.order}; ${current.payment.captures} capture(s) of ₹${current.payment.each.toLocaleString("en-IN")}.</li>
+      <li><b>Policy:</b> ${policy.clause}.</li>
+      <li><b>Memory route:</b> ${route} — ${current.memory.note}</li>
+      <li><b>Human decision:</b> ${approved ? "approved at the freeze gate" : "rejected at the freeze gate"}.</li>
+      <li><b>Outcome:</b> ${outcome}</li>
+      <li><b>Audit:</b> synthetic run · idempotency key <code>${checkpoint.idempotencyKey}</code> · every tool call logged above.</li>
+    </ul>
+    <p class="small">Synthetic prototype output — not a real refund, customer, or measurement.</p>`;
+  $("status").textContent = "Run complete. Reset or pick another ticket to run again.";
+  $("run").disabled=false;
+}
+
+if (typeof document !== "undefined") {
+  renderTickets(); reset();
+  $("run").onclick = run;
+  $("reset").onclick = () => { if(!running){ reset(); renderTickets(); } };
+  $("approve").onclick = () => execute(true);
+  $("reject").onclick = () => execute(false);
+}
+/* Exported for the node test harness */
+if (typeof module !== "undefined") module.exports = {TICKETS, POLICY, evaluatePolicy, routeFromMemory, summariseThread};
+</script>
+</body>
+</html>
